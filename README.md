@@ -1,6 +1,6 @@
-# Save Garage
+# Save-Pilot-Implemented
 
-**Save Garage v1.0.0 Beta 3** adds experimental mission switching for manual PS5 saves opened through Data Transfer. The mission picker now shows when preparation starts, succeeds or fails.
+**Save-Pilot-Implemented v1.0.0 Beta 3** adds experimental mission switching for manual PS5 saves opened through Data Transfer. The mission picker now shows when preparation starts, succeeds or fails.
 
 ### Changes in Beta 3
 
@@ -10,9 +10,9 @@
 
 ### Getting started
 
-1. Download **Save Garage-v1.0.0-beta.3-win-x64.zip** under Assets and extract the entire folder. Use Windows x64 with .NET Framework 4.8 and a default browser.
+1. Download **Save-Pilot-Implemented-v1.0.0-beta.3-win-x64.zip** under Assets and extract the entire folder. Use Windows x64 with .NET Framework 4.8 and a default browser.
 2. Close the game and back up your complete save collection. Keep the original download separate.
-3. Run **Save Garage.exe** and keep the launcher open. Python and Node.js are included.
+3. Run **Save-Pilot-Implemented.exe** and keep the launcher open. Python and Node.js are included.
 4. Open a spare manual save, go to **Missions**, choose a target and click **Prepare mission**. Review the result before sending anything back. Preparation only edits the copy on your computer.
 
 ### Testing and limitations

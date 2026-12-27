@@ -1,4 +1,4 @@
-# Save Garage credits
+# Save-Pilot-Implemented credits
 
 **Dimosthenis Vasilkaridis ([Dimos11](https://github.com/Dimos11))** — fork developer, mission selection and recovery integration, PC compatibility-layer testing and release preparation. Development and packaging used OpenAI Codex.
 

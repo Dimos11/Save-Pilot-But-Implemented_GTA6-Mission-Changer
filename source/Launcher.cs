@@ -7,12 +7,12 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.Threading;
 using System.Security.Cryptography;
-[assembly:System.Reflection.AssemblyTitle("Save Garage")]
-[assembly:System.Reflection.AssemblyProduct("Save Garage")]
+[assembly:System.Reflection.AssemblyTitle("Save-Pilot-Implemented")]
+[assembly:System.Reflection.AssemblyProduct("Save-Pilot-Implemented")]
 [assembly:System.Reflection.AssemblyCompany("Dimos11")]
 [assembly:System.Reflection.AssemblyVersion("1.0.0.2")]
 class Launcher {
- const string Name="Save Garage";
+ const string Name="save-pilot-implemented";
  static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
  static string Read(string url,CookieContainer cookies) {
   var r=(HttpWebRequest)WebRequest.Create(url);

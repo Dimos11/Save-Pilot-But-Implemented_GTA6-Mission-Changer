@@ -121,9 +121,9 @@ COOKIE = 'sg_session_%d' % PORT                 # one per port: a browser sends 
 SHELL = os.environ.get('SAVEGARAGE_SHELL', '')
 SHELL = SHELL if re.fullmatch(r'[a-z][a-z-]{0,15}/[0-9][0-9.]{0,15}', SHELL) else ''
 # what a browser without the session cookie gets for a page: an old tab of a desktop app's session, or a copied address
-CLOSED_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Save Garage</title>'
+CLOSED_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>save-pilot-implemented</title>'
                '<body style="font:16px system-ui,sans-serif;background:#100f27;color:#f8f0e8;margin:3em">'
-               '<h1>This Save Garage page has closed</h1><p>Open Save Garage again from its app.</p></body>').encode('utf-8')
+               '<h1>This save-pilot-implemented page has closed</h1><p>Open save-pilot-implemented again from its app.</p></body>').encode('utf-8')
 # WEB-EDIT MODE (webedit-168, PROTOTYPE): SAVEGARAGE_WEBEDIT=1 turns the engine into a file-in, file-out editor for a
 # hosted browser deployment (savegarage.dev). It edits an ALREADY-DECRYPTED save the user uploads and hands the edited
 # save back; it NEVER pairs with a console, transfers over the network, signs in to GarlicSaves, runs save crypto, or
@@ -649,7 +649,7 @@ def crypto_failover(op, phase, error):
     if phase == 'start' and isinstance(refused, DamagedCopy):
         log('GarlicSaves sent back a damaged copy (%s), so %s is decrypting it' % (refused, service))
     elif phase == 'start' and refused is not None:
-        log("GarlicSaves sent back a result that failed Save Garage's check, so %s is doing the %s" % (service, op))
+        log("GarlicSaves sent back a result that failed save-pilot-implemented's check, so %s is doing the %s" % (service, op))
     elif phase == 'start' and isinstance(error, garlic.FreeWait):      # 1.59.4: the backup again, in a free wait
         log('Trying %s again for this %s (%s)' % (service, op, error))
     elif phase == 'start' and isinstance(error, garlic.QueueBusy):
@@ -661,7 +661,7 @@ def crypto_failover(op, phase, error):
         # not for now; 1.61.0: the backup's web server answered with its own error, tried again after a growing gap
         log('%s (%s)' % (str(error)[:1].upper() + str(error)[1:], op))
     elif phase == 'held':                       # 1.59.4: GarlicSaves' try in a free wait ended without the job
-        log("GarlicSaves couldn't take this %s yet (%s), so Save Garage keeps waiting" % (op, garlic_why(error)))
+        log("GarlicSaves couldn't take this %s yet (%s), so save-pilot-implemented keeps waiting" % (op, garlic_why(error)))
     elif phase == 'busy':                       # 1.59.4: the backup busy again in a free wait
         # 1.62.0: the gap grows while it stays busy (garlic.FailoverGarlic.BACKUP_CAP); the race notes it on the error
         again = getattr(error, 'again_in', None)
@@ -688,7 +688,7 @@ def crypto_failover(op, phase, error):
     elif isinstance(refused, DamagedCopy):
         log('%s sent back a damaged copy too (%s)' % (service, refused))
     elif refused is not None:
-        log("%s's result failed Save Garage's check too" % service)
+        log("%s's result failed save-pilot-implemented's check too" % service)
     else:
         log("%s couldn't %s it either: %s" % (service, op, str(error)[:200]))
 
@@ -779,7 +779,7 @@ def _own_why(error):
     if isinstance(refused, DamagedCopy):
         return 'it sent back a damaged copy (%s)' % refused
     if refused is not None:
-        return "what it sent back failed Save Garage's check"
+        return "what it sent back failed save-pilot-implemented's check"
     text = str(error)
     if type(error).__module__ == 'localworker' and text:
         return (text[len('network: '):] if text.startswith('network: ') else text)[:200]
@@ -1018,8 +1018,8 @@ def set_aside_config(path, why):
             old.unlink()
         except OSError:
             pass
-    line = ('Settings: the old settings file (config.json in the Save Garage data folder) was unreadable (%s), so it '
-            'was set aside as %s and a new one was written with the %d settings Save Garage still had.'
+    line = ('Settings: the old settings file (config.json in the save-pilot-implemented data folder) was unreadable (%s), so it '
+            'was set aside as %s and a new one was written with the %d settings save-pilot-implemented still had.'
             % (why, dest.name, len(CFG)))
     CONFIG_NOTE['line'] = line
     log(line)
@@ -1039,30 +1039,30 @@ def config_write_cause(e, path=None):
     cause, why = 'other', 'an error the system gave'
     uid = os.getuid() if hasattr(os, 'getuid') else None
     if e.errno in DISK_FULL_ERRNO or getattr(e, 'winerror', None) in DISK_FULL_WINERROR:
-        cause, why = 'disk_full', 'the drive that holds the Save Garage data folder is full'
+        cause, why = 'disk_full', 'the drive that holds the save-pilot-implemented data folder is full'
     elif e.errno == errno.EROFS:
-        cause, why = 'read_only', 'the drive that holds the Save Garage data folder is read-only'
+        cause, why = 'read_only', 'the drive that holds the save-pilot-implemented data folder is read-only'
     elif e.errno in (errno.ENOENT, errno.ENOTDIR):
-        cause, why = 'path_not_found', ('the Save Garage data folder could not be found (it may have been moved or '
-                                        'deleted, or Save Garage is running from inside a zip)')
+        cause, why = 'path_not_found', ('the save-pilot-implemented data folder could not be found (it may have been moved or '
+                                        'deleted, or save-pilot-implemented is running from inside a zip)')
     elif e.errno in DENIED_ERRNO or isinstance(e, PermissionError):
         cause, why = 'denied', 'the system refused it (an antivirus or a privacy setting can do that)'
-        for p, what in ((folder, 'the Save Garage data folder'), (path, 'its settings file (config.json)')):
+        for p, what in ((folder, 'the save-pilot-implemented data folder'), (path, 'its settings file (config.json)')):
             try:
                 st = p.stat()
             except OSError:
                 continue
             if uid is not None and st.st_uid != uid:
                 cause = 'not_owner'
-                why = ('%s belongs to another user (uid %d, Save Garage runs as uid %d), as when Save Garage was '
+                why = ('%s belongs to another user (uid %d, save-pilot-implemented runs as uid %d), as when save-pilot-implemented was '
                        'started once with sudo or as an administrator' % (what, st.st_uid, uid))
                 break
         else:
             if folder.exists() and not os.access(str(folder), os.W_OK):
-                cause, why = 'folder_not_writable', 'the Save Garage data folder isn\'t writable'
+                cause, why = 'folder_not_writable', 'the save-pilot-implemented data folder isn\'t writable'
             elif path.exists() and not os.access(str(path), os.R_OK | os.W_OK):
                 cause, why = 'file_not_writable', 'its settings file (config.json) isn\'t readable and writable'
-    return {'cause': cause, 'line': 'Settings: config.json in the Save Garage data folder couldn\'t be saved (%s): %s.'
+    return {'cause': cause, 'line': 'Settings: config.json in the save-pilot-implemented data folder couldn\'t be saved (%s): %s.'
             % (name, why)}
 
 
@@ -1112,7 +1112,7 @@ def give_back_data(paths=None, recurse=True):
         return 0
     if n and paths is None:
         say_log('Started with administrator rights (sudo): %d file%s in the data folder given back to the user who '
-                'started Save Garage.' % (n, '' if n == 1 else 's'))
+                'started save-pilot-implemented.' % (n, '' if n == 1 else 's'))
     return n
 
 
@@ -1315,7 +1315,7 @@ def line_reserve(kind):
         # 02-research 3.2: keys that take 10 s or more can't make a PS5 transfer, so a turn would be wasted. Another key
         # source can do it (the player's own PS5, the backup relay or the pool, with their consent): the relay asks
         # it first while GarlicSaves' keys are slow (OracleRelay._degraded), so go ahead without a turn.
-        log('GarlicSaves\' transfer keys are slow right now, so Save Garage asks its other key sources first.')
+        log('GarlicSaves\' transfer keys are slow right now, so save-pilot-implemented asks its other key sources first.')
         with LOCK:
             JOB['keyNote'] = 'sources'
         return None
@@ -2873,11 +2873,11 @@ def end_leftover_send_tools(procs=None):
     except Exception:
         gone = []
     for pid in gone:
-        log('A send tool Save Garage started for an earlier send-back was still running (process %d) and held the PS5 '
-            'connection. Save Garage ended it.' % pid)
+        log('A send tool save-pilot-implemented started for an earlier send-back was still running (process %d) and held the PS5 '
+            'connection. save-pilot-implemented ended it.' % pid)
     for p in procs:
         if p.pid not in gone:
-            log('A send tool Save Garage started for an earlier send-back is still running (process %d) and could not '
+            log('A send tool save-pilot-implemented started for an earlier send-back is still running (process %d) and could not '
                 'be ended.' % p.pid)
     return gone
 
@@ -6043,7 +6043,7 @@ def queue_retry(tries, held, code, refused, detail):
     waited = time.monotonic() - held
     if waited + wait > limit:
         log('Stopped waiting in GarlicSaves\' queue after %d min (the queue-wait setting)' % max(1, round(waited / 60)))
-        raise Fail('key_queue_cap', "%s; waited %d min in GarlicSaves' queue, the most Save Garage is set to wait"
+        raise Fail('key_queue_cap', "%s; waited %d min in GarlicSaves' queue, the most save-pilot-implemented is set to wait"
                    % (detail, max(1, round(limit / 60))))
     log('GarlicSaves is very busy: still waiting in its queue (%d min %d s so far), trying again in %d s'
         % (waited // 60, waited % 60, math.ceil(wait)))
@@ -6251,7 +6251,7 @@ def patch_edits(body):
     if any(isinstance(c, dict) and c.get('tier') not in (None, *money.TIERS) for c in edits['money']):
         raise ValueError('tier must be one of ' + ', '.join(money.TIERS))    # a higher BuckMe limit (issue #774)
     if 'missionRequest' in body:
-        raise ValueError('The single-command experiment was retired. Restart Save Garage and choose a story preset.')
+        raise ValueError('The single-command experiment was retired. Restart save-pilot-implemented and choose a story preset.')
     if 'missionOrder' in body:
         if set(body) != {'slot', 'selectionId', 'missionOrder', 'experimental'} or body['experimental'] is not True:
             raise ValueError('confirm experimental mission edit')
@@ -8259,7 +8259,7 @@ def transfer_path_note(line):
         return 'The PS5 got the older kind of answer: its data comes over IPv4.'
     # 1.61.0 (sendv4-161): Send over IPv4 on, and the PS5 asked over IPv6 (dt_source ipv4_switch_holds)
     if low.startswith(IPV4_SWITCH_IGNORED):
-        return ('Send over IPv4 is on, but this PS5 asked over IPv6, so Save Garage answered over IPv6 as it would with '
+        return ('Send over IPv4 is on, but this PS5 asked over IPv6, so save-pilot-implemented answered over IPv6 as it would with '
                 'the switch off (IPv4 answers are turned down by PS5s like this).')
     if low.startswith(IPV4_SWITCH_NO_IPV6):
         # "newer kind of answer" and "no global IPv6 address": the page's v6Need reads these (pairhints-161)
@@ -8425,7 +8425,7 @@ def listener_note(line, console_ip=''):
 def idle_detail(minutes, seen):
     """upload_no_ps5's detail: how long nothing came from the PS5, and how far it had got (seen: None, 'search',
     'control' or 'data')."""
-    got = {'search': 'the PS5 searched for Save Garage but never connected',
+    got = {'search': 'the PS5 searched for save-pilot-implemented but never connected',
            'control': 'the PS5 connected, but never opened the data connection',
            'data': 'the PS5 opened the data connection, then stopped'}.get(seen, 'no PS5 connected')
     return 'nothing from the PS5 for %d min; %s' % (minutes, got)
@@ -8872,7 +8872,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
     auto_ipv4 = bool(remembered) and not ipv4 and not global_ipv6
     if auto_ipv4:
         ipv4 = True
-        log('Sending over IPv4 for this PS5: an earlier send over IPv6 got no data connection from it, so Save Garage '
+        log('Sending over IPv4 for this PS5: an earlier send over IPv6 got no data connection from it, so save-pilot-implemented '
             'remembers IPv4 for it. Turn off Send over IPv4 on the Send back step to try IPv6 again.')
     elif ipv4:                  # IPv4 send-back (issue #48): the answer 1.30.0 gave, the data comes over IPv4
         # 1.61.0 (sendv4-161): only for a PS5 that asks for the older answer, or one this computer has no IPv6 address
@@ -8893,7 +8893,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
         log('Send over global IPv6 is on (Experimental): the PS5 is pointed at this computer’s global IPv6 address for the save data.')
     elif global_ipv6:           # asked for, but this computer has no global IPv6 there: use the normal (link-local) answer
         log('Send over global IPv6 is on, but this computer has no main (global) IPv6 address on the network adapter it '
-            'uses for the PS5 (%s), so it would point the PS5 at an address it can’t reach. Save Garage is using its '
+            'uses for the PS5 (%s), so it would point the PS5 at an address it can’t reach. save-pilot-implemented is using its '
             'normal answer instead. For global IPv6 to work, the router or a phone hotspot has to give this computer a '
             'global IPv6 address on that network.' % (net.get('adapter') if net else 'unknown adapter'))
         if DT_ADVERTISE:        # a pinned data address still applies for a helper or relay in front of this device
@@ -9091,7 +9091,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             # file (#244), so the card says whether the save files had gone across first.
             sent = files or (refusal.get('files') if isinstance(refusal.get('files'), int) else 0)
             log('The PS5 asked for its console settings (%s on the %s connection): Console Settings is ticked in Data '
-                'Transfer. Save Garage never sends console settings, so it sent none and ended the transfer%s.'
+                'Transfer. save-pilot-implemented never sends console settings, so it sent none and ended the transfer%s.'
                 % (refusal.get('cmd') or '0xb4', refusal.get('channel') or 'data',
                    ' after %d of %d save files had gone across' % (min(sent, total), total) if sent else
                    ', before any save file'))
@@ -9109,8 +9109,8 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
                 fell_back = True
                 remember_ipv4(c)
                 log('No data connection came %d s after the PS5 was told to fetch the save over IPv6 (this computer\'s '
-                    '%s address). Save Garage ended that try and switched this send to IPv4, and remembers IPv4 for '
-                    'this PS5. If the PS5 shows an error, pick Save Garage on it again.' % (secs, where))
+                    '%s address). save-pilot-implemented ended that try and switched this send to IPv4, and remembers IPv4 for '
+                    'this PS5. If the PS5 shows an error, pick save-pilot-implemented on it again.' % (secs, where))
                 if no_global_known:     # #286: the IPv4 answer is still tried, but the card says what is known to work
                     no_global_card()
                 else:
@@ -9159,7 +9159,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             continue
         if not searched and SEARCH_LINE.match(low):     # the first search only: the PS5 looks every few seconds
             searched = True
-            log('The PS5 searched for Save Garage.')
+            log('The PS5 searched for save-pilot-implemented.')
         if 'srch' in low or not line:
             continue
         note = listener_note(line, c['host'])
@@ -9331,7 +9331,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
     if auto_ipv4 and v4_answered and not data_seen and not (remembered or {}).get('worked') and not CANCEL.is_set():
         # the remembered IPv4 answer never worked for this PS5, and didn't now: the next send tries IPv6 again
         forget_ipv4(c)
-        log('The PS5 opened no data connection over IPv4 either, so Save Garage no longer remembers IPv4 for it. '
+        log('The PS5 opened no data connection over IPv4 either, so save-pilot-implemented no longer remembers IPv4 for it. '
             'The next send tries IPv6 again.')
     if CANCEL.is_set() and files != total:
         raise Fail('cancelled', 'send-back cancelled (%d of %d files)' % (files, total))
@@ -10223,24 +10223,24 @@ def platform_export(body):
             readme = PLATFORM_README['pcport-folder' if target == 'pcport' else 'victory-folder'].format(
                 version=VERSION, what=what, folder=folder, n=platforms.folder_version(profile, dest))
             data, summary = platforms.slot_folder_zip(asav, dest, jsav, keys, profile, readme)
-            name = 'Save Garage - %s folder.zip' % dest
+            name = 'save-pilot-implemented - %s folder.zip' % dest
         elif target == 'pcport':
             readme = PLATFORM_README['pcport'].format(version=VERSION, what=what,
                                                       keeps='every other save, your profile and storage stay as they were in it.')
             data, summary = platforms.whiplash_backup(asav, dest, jsav, keys, profile, readme)
-            name = 'Save Garage - %s PC port.zip' % dest
+            name = 'save-pilot-implemented - %s PC port.zip' % dest
         elif target == 'victory':
-            keeps = ('It keeps your other saves and your VIctory profile as they were in the zip you gave Save Garage.'
+            keeps = ('It keeps your other saves and your VIctory profile as they were in the zip you gave save-pilot-implemented.'
                      if mode == 'profile' else
                      'It holds only this save: VIctory replaces all your saves with it, and makes a new profile.')
             readme = PLATFORM_README['victory'].format(version=VERSION, what=what, keeps=keeps)
             data, summary = platforms.victory_import(asav, dest, jsav, keys, profile if mode == 'profile' else None, readme)
-            name = 'Save Garage - %s for VIctory.zip' % dest
+            name = 'save-pilot-implemented - %s for VIctory.zip' % dest
         else:
             readme = PLATFORM_README['whiplash'].format(version=VERSION, what=what,
                                                          keeps='every other save, your profile and storage stay as they were in it.')
             data, summary = platforms.whiplash_backup(asav, dest, jsav, keys, profile, readme)
-            name = 'Save Garage - %s for Whiplash.zip' % dest
+            name = 'save-pilot-implemented - %s for Whiplash.zip' % dest
         summary.update(title=h.title, header='container' if container is not None else 'template' if template is not None else 'made',
                        unchanged=unchanged and dest == src['slot'], time=h.time, dated=fresh)
     root = platform_dir() / 'exports'
@@ -12345,7 +12345,7 @@ BROWSER_ENV = threading.Lock()
 def say_log(msg):
     """One line in the app's log (its console output)."""
     try:
-        print('Save Garage: ' + scrub(msg), flush=True)
+        print('save-pilot-implemented: ' + scrub(msg), flush=True)
     except Exception:
         pass
 
@@ -12372,15 +12372,15 @@ def main():
             return
         port = spare_port()
         if port:
-            print('Port %d is taken by a Save Garage that no longer answers, or by another program. This one uses port %d. '
+            print('Port %d is taken by a save-pilot-implemented that no longer answers, or by another program. This one uses port %d. '
                   'Restarting the computer closes the old one.' % (PORT, port), flush=True)
             PORT, url = port, 'http://127.0.0.1:%d' % port
             os.environ['SAVEGARAGE_PORT'] = str(port)       # Restart now comes back at the same address
     try:
         DATA.mkdir(parents=True, exist_ok=True)
     except OSError as e:                        # 1.69.0 (GitHub #678): a file or a dead link where the folder belongs
-        sys.exit('Save Garage can\'t use its data folder %s (%s). If something else has that name, such as a file or a link '
-                 'to a drive that isn\'t there, move it away and start Save Garage again.' % (DATA, e.strerror or e))
+        sys.exit('save-pilot-implemented can\'t use its data folder %s (%s). If something else has that name, such as a file or a link '
+                 'to a drive that isn\'t there, move it away and start save-pilot-implemented again.' % (DATA, e.strerror or e))
     if privports.sudo_owner():                  # started with sudo (#374): what it makes stays the user's
         import signal
         give_back_data()
@@ -12400,7 +12400,7 @@ def main():
         faulthandler.cancel_dump_traceback_later()
     except Exception:
         pass
-    print('Save Garage ready', flush=True)
+    print('save-pilot-implemented ready', flush=True)
     pagecheck.problems(UI, fresh=True, say=say_log)     # the page's own files missing: said in the log at once
     if DEV_KEY:
         print('Using the worker key in %s (development and tests only).' % garlic.DEV_KEY_ENV, flush=True)
@@ -12420,7 +12420,7 @@ def main():
         kill_proc()
         cleanup_session_pairings()
         awake_off()
-        print('Save Garage is restarting to install %s' % (UPDATER.public().get('latest') or 'the update'), flush=True)
+        print('save-pilot-implemented is restarting to install %s' % (UPDATER.public().get('latest') or 'the update'), flush=True)
         updater.restart_process(chosen=UPDATER.chosen)
 
 
