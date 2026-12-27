@@ -2152,8 +2152,28 @@
     }
     const prevJob = S.lastJob;
     const job = st.job || {};
+    const prep = S.missionPrep;
+    if (prep && !prep.finished && job.kind === 'patch' && job.id !== prep.before &&
+        ['done', 'error'].includes(job.status)) {
+      const updated = st.slots?.find(row => row.file === prep.file);
+      prep.finished = true;
+      prep.message = job.status === 'error'
+        ? 'Mission preparation failed: ' + (job.error?.detail || job.error?.code || 'Check the save error.')
+        : updated?.applied?.missionCheckpoint === prep.token
+          ? 'Prepared ' + prep.title + ' on this computer. Nothing has been sent to the console.'
+          : 'Could not confirm the requested mission. Check the edited slot before sending.';
+      if (S.tab === 'missions') S.mainKey = '';
+    }
     const jobKey = job.id + ':' + job.status;
     const sig = slotsSig(st), revs = slotRevs(st);
+    for (const slot of st.slots || []) {
+      const old = S.state?.slots?.find(x => x.file === slot.file);
+      if (slot.modified !== old?.modified || slot.applied?.missionRequest !== old?.applied?.missionRequest || slot.applied?.missionOrder !== old?.applied?.missionOrder ||
+          slot.applied?.missionCheckpoint !== old?.applied?.missionCheckpoint) {
+        delete S.missions[slot.file];
+        if (S.tab === 'missions') S.mainKey = '';
+      }
+    }
     if (prevJob && prevJob !== jobKey && job.kind === 'recover' && job.status === 'done') {
       S.journeyFrom = otherPlatform(returnFrom) ? returnFrom : null;      // a save from another platform: its last step is Send back
       returnFile = null; returnTarget = null; returnFrom = null; returnAwait = null;
@@ -27746,7 +27766,7 @@
   const SF_CREDIT = {raulCall: 'Experimental: reported working on a PS5 by players, not tested on our own PS5 yet. The fix was shared on r/RockstarSupport.',
                      mosesList: 'Experimental: not tested on a console yet. raphal1998 and StackTheFennec worked it out on GitHub.',
                      wymanCars: 'Experimental: Eryskio found this and has it working on a PS5 with the Kit Car and the Transgressor. The other three cars haven’t been tried yet.'};
-  const SF_EXP = ['mosesList', 'wymanCars', 'nextMission'];     // only with the tab’s Experimental switch on
+  const SF_EXP = ['mosesList', 'wymanCars'];     // only with the tab’s Experimental switch on
   function storyFixes(s) {
     const C = S.comp[s.file].storyFixes;
     if (!C) return '<p class="note">This part of the save can’t be read yet.</p>';
@@ -27755,14 +27775,13 @@
     const card = f => {
       const picked = !!d[f.key], can = !!f.canFix, wyman = f.key === 'wymanCars';
       const cars = (l, names) => names?.length ? `<span class="note"><span>${l}</span> <span>${esc(names.join(', '))}</span></span>` : '';
-      const advance = f.key === 'nextMission';
-      let body = advance ? '<span class="note">Skips Protective Custody and selects its first outcome. This may affect the ending and rewards. Untested on console. Use a spare save and apply this edit alone.</span>' : wyman && can ? cars('Sold or registered:', f.gone) + cars('Still in the yard:', f.inYard) : f.state === 'no_sign' && !can ? cp3Problem(esc('This save doesn’t show the known sign of this bug, so the fix isn’t offered.'), esc('The call may still come: play as Lucia for a few minutes.'))
+      let body = wyman && can ? cars('Sold or registered:', f.gone) + cars('Still in the yard:', f.inYard) : f.state === 'no_sign' && !can ? cp3Problem(esc('This save doesn’t show the known sign of this bug, so the fix isn’t offered.'), esc('The call may still come: play as Lucia for a few minutes.'))
         : `<span class="${can ? 'note' : 'why'}">${esc(({mosesList: SF_MOSES, wymanCars: SF_WYMAN}[f.key] || {})[f.state] || SF_STATE[f.state] || SF_STATE.unknown)}</span>`;
       if (can && SF_EXP.includes(f.key) && !compExpOn(s.file) && !picked) body += cp3Problem(esc('This is an experiment, and experiments are off.'), esc('Turn on Experimental at the top of this tab.')) + compExpBtn();
       else if (can) body += (f.photoShoot === false ? `<span class="note">Photo/Shoot isn’t done in this save yet. Guides say Raul calls after it and after Abe’s fee is paid, so finish those first if you can.</span>` : '')
-        + `<label class="toggle"><input type="checkbox" role="switch" data-act="sf-pick" data-fix="${esc(f.key)}" ${picked ? 'checked' : ''}><span class="track" aria-hidden="true"></span> ${advance ? 'Advance one mission' : wyman ? 'Put them back' : 'Fix this'}</label>`
+        + `<label class="toggle"><input type="checkbox" role="switch" data-act="sf-pick" data-fix="${esc(f.key)}" ${picked ? 'checked' : ''}><span class="track" aria-hidden="true"></span> ${wyman ? 'Put them back' : 'Fix this'}</label>`
         + (SF_WHAT[f.key] ? `<details class="cp3-details"><summary>Show details</summary><p class="note">${esc(SF_WHAT[f.key])}</p></details>` : '')
-        + (picked ? `<span class="note">${advance ? 'Save edits to advance.' : wyman ? 'Will be put back. Save edits to apply it.' : 'Will be fixed. Save edits to apply it.'}</span><span class="note">${esc(SF_AFTER[f.key] || '')}</span>` : '');
+        + (picked ? `<span class="note">${wyman ? 'Will be put back. Save edits to apply it.' : 'Will be fixed. Save edits to apply it.'}</span><span class="note">${esc(SF_AFTER[f.key] || '')}</span>` : '');
       return `<div class="field sf-fix" data-state="${esc(f.state)}"><div class="name"><span>${esc(f.name)}</span>${can ? ` ${riskTag(f.status === 'reported' ? 'reported' : 'experimental')}` : ''}<span class="help">${esc(SF_HELP[f.key] || '')}</span><span class="help">${esc(SF_CREDIT[f.key] || '')}</span></div>
           <div class="inputs">${body}</div></div>`;
     };
@@ -28168,7 +28187,6 @@
     const C = S.comp[s.file], d = draftOf(s.file).completion, exp = compExpOn(s.file);
     const sm = C.sidemissions, g = C.gangs, sf = C.storyFixes, hw = C.hideoutWatches;
     const gOk = (g?.locations || []).filter(x => !x.cleared && x.canClear).length;
-    const sfAdvance = sf?.fixes?.some(f => f.key === 'nextMission');
     const sfOk = (sf?.fixes || []).some(f => f.canFix && f.key !== 'wymanCars'), sfWyman = (sf?.fixes || []).some(f => f.canFix), sfPick = Object.values(d.storyFixes || {}).some(Boolean);
     const rep = d.collectibles?.repair || [], hwKeys = (C.collectibles?.repairs?.hideoutWatches?.stuck || []).length;
     const hwPick = !!(d.hideoutWatches?.locations?.length || Object.values(d.hideoutWatches?.watches || {}).some(x => x?.length)) || rep.includes('hideout_watches');
@@ -28191,7 +28209,7 @@
         <div class="cp3-folds">
         ${sm ? cp3Fold('compTasks', S.keep.compTasks || d.sidemissions, 'Record optional tasks', exp ? `${nf.format(sm.count?.offered || 0)} on offer now` : 'Only with Experimental on', optionalTasks(s), !!d.sidemissions) : ''}
         ${g ? cp3Fold('compGangs', S.keep.compGangs || d.gangs?.clear_found, 'Clear gang operations already found', exp ? (gOk === 1 ? '1 can be cleared' : `${nf.format(gOk)} can be cleared`) : 'Only with Experimental on', gangClear(s), !!d.gangs?.clear_found?.length) : ''}
-        ${cp3Fold('compFixes', S.keep.compFixes ?? sfOk, 'Story fixes', !sf || sf.problem ? '' : sfAdvance ? 'One mission advance available' : sfOk ? 'A fix is offered for this save' : sfWyman ? 'Wyman’s cars can go back to his scrapyard' : 'No fix needed for this save', storyFixes(s), sfPick)}
+        ${cp3Fold('compFixes', S.keep.compFixes ?? sfOk, 'Story fixes', !sf || sf.problem ? '' : sfOk ? 'A fix is offered for this save' : sfWyman ? 'Wyman’s cars can go back to his scrapyard' : 'No fix needed for this save', storyFixes(s), sfPick)}
         ${cp3Fold('compStoryBlock', S.keep.compStoryBlock ?? (sbOk || sbPick), 'Stuck story missions', !sbC || !sbC.known ? '' : sbOk ? 'A fix is offered for this save' : 'No fix needed for this save', storyBlockFix(s), sbPick)}
         ${cp3Fold('compWatches', S.keep.compWatches ?? (hw?.offered || hwKeys), 'Gang hideout watches', !hw || hw.problem ? '' : hw.offered || hwKeys ? 'A repair is offered for this save' : 'No repair needed for this save', `${hideoutWatches(s)}`, hwPick)}
         ${C.collectibles ? cp3Fold('compMagStyles', S.keep.compMagStyles ?? (msPick || !!ms?.toUnlock), 'Magazine styles', ms?.toUnlock ? 'Styles can be unlocked in the stores in this save' : msOk ? 'Scans can be put back in this save' : 'No repair needed for this save', magStyleExperiments(s), msPick) : ''}
@@ -29929,6 +29947,126 @@
   // shown for missions done, and for the rest only when the player asks.
   const MS = {ch: {}, f: 'all', q: '', sort: 'order', spoil: false, open: new Set(), art: null, pics: {}, artBase: '', artBusy: false, drawn: new Set()};
   const MS_CREDIT = 'https://www.gtabase.com/gta-6/missions/';
+  let msCheckpoint = null;
+  let msCheckpointRequest = 0;
+  // Compare completion sets, never infer a playable flow command from a mission ID.
+  function msFindStart(d, target) {
+    const main = d.missions.filter(m => !m.optional);
+    const pos = main.findIndex(m => m.id === target);
+    if (pos < 0) return null;
+    const matches = [];
+    for (const row of d.library || []) {
+      if (!Array.isArray(row.done) || !row.nextId || row.done.includes(target)) continue;
+      const next = main.findIndex(m => m.id === row.nextId);
+      if (next < 0 || next > pos || row.chapter > main[pos].chapter) continue;
+      const done = new Set(row.done);
+      const left = main.slice(0, pos).filter(m => !done.has(m.id) && m.chapter >= row.chapter);
+      const later = main.slice(pos + 1).filter(m => done.has(m.id));
+      matches.push({row, left, later, direct: next === pos});
+    }
+    return matches.sort((a, b) => Number(b.direct) - Number(a.direct) ||
+      (a.left.length + a.later.length) - (b.left.length + b.later.length) ||
+      a.left.length - b.left.length)[0] || null;
+  }
+
+  function msStartPicker(d, cp) {
+    if (!d.library?.some(r => Array.isArray(r.done))) return '';
+    const target = cp?.target, match = target && msFindStart(d, target);
+    const options = d.missions.filter(m => !m.optional).map(m => {
+      const first = d.library.some(r => r.nextId === m.id);
+      return `<option value="${esc(m.id)}" ${m.id === target ? 'selected' : ''}>Ch. ${m.chapter} · ${esc(m.title)}${first ? ' · Next in records' : ''}</option>`;
+    }).join('');
+    const preview = !target ? '' : !match ? '<p role="status">No earlier checkpoint in this library. Browse for a save from before this mission.</p>' :
+      `<div role="status"><p><strong>${match.direct ? 'Next in completion records' : 'Earlier checkpoint only'}</strong> · ${esc(match.row.title)} (${esc(match.row.slot)}). Applying loads this checkpoint. The game decides when the mission starts.</p>
+      ${match.left.length ? `<details><summary>${match.left.length} earlier missions still open in story order</summary><ol>${match.left.map(m => `<li>${esc(m.title)}</li>`).join('')}</ol></details>` : ''}
+      ${match.later.length ? `<p>Already completed out of order · ${match.later.map(m => esc(m.title)).join(', ')}</p>` : ''}</div>`;
+    return `<p><label>Find a starting point for a mission <select data-ms-goal style="max-width:100%"><option value="">Choose a main mission</option>${options}</select></label></p>${preview}`;
+  }
+  function msGraphPicker(s, d, pending) {
+    if (!d.graphTargets?.length) return '<p>Direct mission editing requires the local story graph and Node.js.</p>';
+    const saved = s.applied?.missionCheckpoint || '';
+    const chosen = ['graph','rescue'].includes(saved.split('/')[0]) && d.missions.find(m => m.id === saved.split('/')[1] && d.graphOffers?.includes(m.id));
+    const mainList = d.missions.filter(m => !m.optional);
+    const missing = mainList.filter(m => !d.graphTargets.includes(m.id));
+    const offers = mainList.filter(m => d.graphOffers?.includes(m.id));
+    return `<section class="callout warn"><h3>Choose a mission · Experimental</h3>
+      ${d.prisonSource ? '<p role="alert"><strong>Prologue world detected.</strong> The player can still load in prison even when later missions appear in the records. For missions after Gone Fishing, recovery uses the built-in Gone Fishing world and keeps your money and inventory. It replaces other world progress, including map, contacts and unlocks. Export to an unused slot.</p>' : '<p>Moves your open save forward or back until the selected mission is offered. Keeps your money, inventory, vehicles and side-task records. No second save is needed.</p>'}
+      <p>The game may require a call, travel or a character switch. Skipping can miss rewards and contacts, and rewinding can leave later events in place. The ending follows the default branch. What’s in the Bag? switches to Lucia at the chapter 2 starting point.</p>
+      ${chosen ? `<p role="status"><strong>${esc(chosen.title)}</strong> is on offer in the edited file. Export to a spare slot. Load menu · ${esc(s.applied?.checkpointMenu?.selectorTitle || 'Last known checkpoint')}.</p>` : ''}
+      ${offers.length ? `<p>On offer in the file · ${offers.map(m => esc(m.title)).join(', ')}</p>` : ''}
+      <label>Story mission <select data-ms-graph style="max-width:100%" ${pending ? 'disabled' : ''}><option value="">Choose a mission</option>
+      ${mainList.map((m,i) => `<option value="${esc(m.id)}" ${d.graphTargets.includes(m.id) ? '' : 'disabled'}>${i+1}. Ch. ${m.chapter} · ${esc(m.title)}${d.graphTargets.includes(m.id) ? '' : ' · Unavailable'}</option>`).join('')}</select></label>
+      <p>${mainList.length-missing.length} of ${mainList.length} targets mapped. ${missing.length ? 'Unavailable · '+missing.map(m => esc(m.title)+' (Ch. '+m.chapter+')').join(', ') : ''}</p>
+      <p><label><input type="checkbox" data-ms-graph-risk ${pending ? 'disabled' : ''}> I have a backup and accept ${d.prisonSource ? 'replacing world progress for missions after Gone Fishing' : 'changes to story progress'}.</label></p>
+      <p role="status" data-ms-feedback>${esc(S.missionPrep?.file === s.file && S.missionPrep.selection === S.state.selectionId ? S.missionPrep.message : '')}</p>
+      <button type="button" class="btn primary" data-ms-act="graph"  disabled>Prepare mission</button>
+      ${pending ? '<p>Save or discard pending edits first.</p>' : ''}
+      </section>`;
+  }
+  function msSingleSave(s, d, pending) {
+    if (!d.presets?.length) return '';
+    const saved = s.applied?.missionCheckpoint;
+    const m = typeof saved === 'string' && /^(preset|carry)\//.test(saved) && d.missions.find(x => x.id === saved.split('/')[1]);
+    return `<section class="callout warn"><h3>Built-in checkpoints</h3>
+      <p>Choose the next mission according to completion records. The game decides when its marker appears. No second save is needed.</p>
+      ${m ? `<p>Prepared ${esc(m.title)}. ${saved.startsWith('carry/') ? 'Used checkpoint progress.' : 'Kept side-task records.'} Export to a spare slot.</p>` : ''}
+      <label>Next mission ← checkpoint <select data-ms-preset ${pending ? 'disabled' : ''}><option value="">Choose a mission</option>
+      ${d.missions.filter(m => d.presets.includes(m.id)).map(m => `<option value="${esc(m.id)}">Ch. ${m.chapter} · ${esc(m.title)} ← ${esc(d.presetTitles?.[m.id] || "Checkpoint")}</option>`).join('')}</select></label>
+      <p><label>Progress <select data-ms-transfer ${pending ? 'disabled' : ''}>
+        <option value="preset">Keep my side-task records, money and inventory</option>
+        <option value="carry">Use checkpoint progress, keep my money and inventory</option>
+      </select></label></p>
+      <p data-ms-effect>Changes world state and story progress. Side events may change and the old mission marker may stay active.</p>
+      <p><label><input type="checkbox" data-ms-preset-risk ${pending ? 'disabled' : ''}> I have a backup and accept these changes.</label></p>
+      <button type="button" class="btn primary" data-ms-act="preset" disabled>Apply mission</button>
+      ${pending ? '<p>Save or discard pending edits first.</p>' : ''}
+      </section>`;
+  }
+  function msCheckpointPanel(s) {
+    if (!S.state?.localEdit || S.state.xboxCloudSession) {
+      const d = msOf(s.file);
+      if (!d?.ps5Picker) return '<p class="note">Choose a manual PS5 save or open a local save to change mission progress.</p>';
+      if (d.prisonSource) return '<p class="note">Prison recovery is unavailable for PS5 transfers.</p>';
+      return '<p class="note">PS5 transfer: untested. Keep the complete original download. The console menu title may stay unchanged.</p>'
+        + msGraphPicker(s, d, dirty(s) && editCount(draftOf(s.file), s.file) > 0);
+    }
+    const cp = msCheckpoint?.file === s.file && msCheckpoint?.selection === S.state?.selectionId ? msCheckpoint : null;
+    const pending = dirty(s) && editCount(draftOf(s.file), s.file) > 0;
+    const d = msOf(s.file);
+    const changed = s.applied?.missionOrder || s.applied?.missionCheckpoint;
+    const choices = d.library || [];
+    const selected = choices.find(r => cp?.token === 'library/' + r.id);
+    return `${msGraphPicker(s, d, pending)}<details><summary>Other options · Checkpoint transfers</summary>${msSingleSave(s, d, pending)}<section class="callout warn">
+      <h3>Switch story checkpoint</h3>
+      <p>Choose a story transfer or a full save. Keep a backup. Some supplied saves used Menyoo mission skips.</p>
+      ${changed ? '<p><strong>Export and reopen the edited save before making other edits.</strong></p>' : ''}
+      ${msStartPicker(d, cp)}
+      ${choices.length ? `<label>Saved checkpoint <select data-ms-library style="max-width:100%"><option value="">Choose a checkpoint</option>
+      ${choices.map(r => `<option value="${esc(r.id)}" ${selected === r ? 'selected' : ''}>Ch. ${r.chapter} · ${esc(r.title)} · ${esc(r.slot)} · ${r.percent}%</option>`).join('')}</select></label>
+      <p class="note">Titles and percentages come from the save menu. Load the selected point to continue from there.</p>` : ''}
+      <label class="btn small file-btn">Browse for another save<input type="file" data-ms-checkpoint></label>
+      ${cp?.error ? `<p role="alert">${esc(cp.error)}</p>` : ''}
+      ${cp?.token ? `<p>Next by completion records · <strong data-no-i18n>${esc(cp.title || 'No next mission identified')}</strong>. The game determines the active mission.</p>
+      <label>What to transfer <select data-ms-mode>
+        <option value="story" ${!cp.full ? 'selected' : ''}>Story only · keep my money and inventory (experimental)</option>
+        <option value="full" ${cp.full ? 'selected' : ''}>Full save · replace my progress</option>
+      </select></label>
+      ${!cp.full ? '<p>Moves story flow, spawn, heist state, main mission records and known flags. Keeps your balances, inventory and side task records. Some events may conflict or fail to start. Your percentage can differ from the checkpoint.</p>' : ''}
+      ${cp.full && d.canKeepCash ? `<p><label><input type="checkbox" data-ms-cash ${cp.keepCash ? 'checked' : ''}> Keep my current wallet cash where supported</label></p>` : ''}
+      <label><input type="checkbox" data-ms-checkpoint-confirm ${cp.confirm ? 'checked' : ''}> ${cp.full ? 'I understand this replaces the entire save in the edited copy.' : 'I understand this experimental transfer can disrupt story or side events.'}</label>
+      <p><button type="button" class="btn primary" data-ms-act="checkpoint-apply" ${!cp.confirm || pending || running() ? 'disabled' : ''}>Apply checkpoint</button></p>` : ''}
+      ${pending ? '<p>Save or discard your pending edits before switching.</p>' : ''}
+      </section></details><details class="ms-how"><summary>Advanced · Edit completion records only</summary><section class="callout warn">
+      <h3>Edit completion records only · Experimental</h3>
+      <p>This does not move your playable checkpoint. Marks earlier main missions complete and clears later ones in story order. Updates chapter and known story flags. Side missions stay unchanged. Scripted events, rewards and mission markers may be missing. Progress can get stuck. Use a backup.</p>
+      ${changed ? '<p><strong>Export and reopen the edited save before making other edits.</strong></p>' : ''}
+      ${pending ? '<p>Save or discard pending edits before switching.</p>' : ''}
+      <label>First unfinished mission <select data-ms-target ${pending || !d.known ? 'disabled' : ''}><option value="">Choose a mission</option>
+      ${d.missions.filter(m => !m.optional).map(m => `<option value="${esc(m.id)}" ${m.id === d.upNext ? 'disabled' : ''}>${m.chapter} · ${esc(m.title)}</option>`).join('')}</select></label>
+      <p><label><input type="checkbox" data-ms-risk> I understand this may break story progression.</label></p>
+      <button type="button" class="btn small" data-ms-act="order-apply" disabled>Save completion records</button>
+      </section></details>`;
+  }
   const msOf = file => S.missions?.[file];
   const msPct = d => d.percent != null ? d.percent : d.percentFromRecords;
   const msTime = ms => { const t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
@@ -29983,7 +30121,7 @@
   function msCard(d, m) {
     const next = d.upNext === m.id && !m.optional, state = m.done ? 'is-done' : next ? 'is-next' : 'is-left';
     const pill = m.done ? `<span class="ms-pill is-done">${ic('check')}<span>Done</span></span>`
-      : next ? `<span class="ms-pill is-next">${ic('flag')}<span>Up next</span></span>` : `<span class="ms-pill">${ic('lock')}<span>Not played yet</span></span>`;
+      : next ? `<span class="ms-pill is-next">${ic('flag')}<span>Next by records</span></span>` : `<span class="ms-pill">${ic('lock')}<span>Not played yet</span></span>`;
     const open = MS.open.has(m.id), long = (m.bio || '').length > 160;
     const bio = m.bio && (m.done || MS.spoil) ? `<p class="ms-bio${long && !open ? ' is-clamped' : ''}" id="ms-bio-${esc(m.id)}" data-bio-src="${esc(m.bioSource || 'game')}" data-no-i18n>${esc(m.bio)}</p>${long
       ? `<button type="button" class="ms-more" data-ms-act="more" data-id="${esc(m.id)}" aria-expanded="${open}" aria-controls="ms-bio-${esc(m.id)}">${open ? 'Less' : 'More'}</button>` : ''}` : '';
@@ -30016,11 +30154,13 @@
     msArtLoad();
     const total = d.missions.filter(m => !m.optional), totalDone = total.filter(m => m.done).length;
     const cur = d.chapter || 1, sel = MS.ch[s.file] || cur, C = d.chapters.find(c => c.n === sel) || d.chapters[0];
-    const next = d.known ? d.missions.find(m => m.id === d.upNext && !m.optional) : null;
+    const token = s.applied?.missionCheckpoint || '';
+    const requested = ['graph','rescue'].includes(token.split('/')[0]) && d.graphOffers?.includes(token.split('/')[1]) && d.missions.find(m => m.id === token.split('/')[1]);
+    const next = requested || (d.known ? d.missions.find(m => m.id === d.upNext && !m.optional) : null);
     const heroN = next ? next.chapter : cur, curC = d.chapters.find(c => c.n === heroN) || C;
     const pct = msPct(d);
-    const head = next ? `<p class="ms-hero-k"><span class="ms-hero-ch">${esc(`Chapter ${next.chapter}`)}</span><span>The chapter you’re in</span></p>
-        <h3 class="ms-hero-t" id="ms-hero-h"><span class="ms-hero-lbl">Up next:</span> <span data-no-i18n>${esc(next.title)}</span></h3>
+    const head = next ? `<p class="ms-hero-k"><span class="ms-hero-ch">${esc(`Chapter ${next.chapter}`)}</span><span>${requested ? 'Selected mission in the edited save' : 'The chapter you’re in · Estimated from completion records'}</span></p>
+        <h3 class="ms-hero-t" id="ms-hero-h"><span class="ms-hero-lbl">${requested ? 'On offer' : 'Up next:'}</span> <span data-no-i18n>${esc(next.title)}</span></h3>
         <p class="ms-hero-sub"><span>${esc(`${curC.done} of ${curC.of} story missions done in this chapter`)}</span><span>${esc(`${totalDone} of ${total.length} in the whole story`)}</span></p>
         ${next.bio && MS.spoil ? `<p class="ms-hero-bio" data-no-i18n>${esc(next.bio)}</p>` : ''}`
       : d.known ? `<p class="ms-hero-k"><span class="ms-hero-ch">${esc(`Chapter ${cur}`)}</span></p><h3 class="ms-hero-t" id="ms-hero-h">Story finished</h3>
@@ -30045,8 +30185,8 @@
         <p>A mission is done when the save holds the game’s completion record for it, or, for the few the game writes no record for, when its stats say it was passed. The chapter you’re in comes from the save’s story flow.</p>
         <p>The order in a chapter is the usual play order. Some missions can be played in another order, and side missions marked as counting for the story add to the load menu’s percentage too.</p>
         <p>Mission titles are the game’s own text, in English, and so are most descriptions. Where the game has none, the description is a short summary written from GTABase.com’s mission guide. The chapter pictures are the game’s loading screens.</p></details>`;
-    return `<div class="ms-page mx-page"><header class="mx-head"><p class="mx-eyebrow">Edit</p><h2 class="mx-title">Missions</h2><p class="mx-lead">Each chapter of the story, the missions this save has done and what comes next. Nothing here changes your save.</p></header>
-      ${warn}${hero}${road}
+    return `<div class="ms-page mx-page"><header class="mx-head"><p class="mx-eyebrow">Edit</p><h2 class="mx-title">Missions</h2><p class="mx-lead">Each chapter of the story, the missions this save has done and what comes next.</p></header>
+      ${msCheckpointPanel(s)}${warn}${hero}${road}
       <section class="ms-ch" id="ms-ch" role="tabpanel" aria-labelledby="ms-tab-${C.n}" data-ms-file="${esc(s.file)}">
         <div class="ms-ch-head"><h3 class="ms-ch-t">${esc(`Chapter ${C.n}`)}</h3><p class="ms-ch-c"><span>${esc(`${C.done} of ${C.of} story missions done`)}</span>${C.optionalOf ? `<span>${esc(`${C.optionalDone} of ${C.optionalOf} side missions done`)}</span>` : ''}</p></div>
         <div data-ms-body>${msChapterBody(d, C.n)}</div>
@@ -30077,6 +30217,46 @@
       MS.ch[file] = Number(b.dataset.ch);
       msRefresh();
       $(`#ms-tab-${b.dataset.ch}`)?.focus({preventScroll: true});
+    } else if (a === 'graph') {
+      const s = slotOf(file), id = main.querySelector('[data-ms-graph]')?.value;
+      if (!id || !s || !msOf(file)?.graphTargets?.includes(id) || !main.querySelector('[data-ms-graph-risk]')?.checked ||
+          running() || S.saving || (dirty(s) && editCount(draftOf(file), file))) return;
+      b.disabled = true;
+      const token = (msOf(file).prisonSource && !['int_prolo','int_chase'].includes(id) ? 'rescue/' : 'graph/') + id;
+      const title = msOf(file).missions.find(m => m.id === id)?.title || id;
+      const prep = S.missionPrep = {file, token, title, selection: S.state.selectionId,
+        before: S.state.job?.id, message: 'Preparing ' + title + '...'};
+      const feedback = main.querySelector('[data-ms-feedback]');
+      if (feedback) feedback.textContent = prep.message;
+      saveAct('/api/patch', {slot:file, selectionId:prep.selection, missionCheckpoint:token, storyOnly:true}).then(() => {
+        if (S.localError && !prep.finished) {
+          prep.finished = true;
+          prep.message = 'Mission request failed: ' + (S.localError.detail || S.localError.code);
+          if (feedback) feedback.textContent = prep.message;
+          b.disabled = false;
+        }
+      }).catch(saveCrash);
+    } else if (a === 'preset') {
+      const s = slotOf(file), id = main.querySelector('[data-ms-preset]')?.value;
+      if (!id || !s || !msOf(file)?.presets?.includes(id) || !main.querySelector('[data-ms-preset-risk]')?.checked ||
+          running() || S.saving || (dirty(s) && editCount(draftOf(file), file))) return;
+      b.disabled = true;
+      const mode = main.querySelector('[data-ms-transfer]')?.value;
+      if (!['preset', 'carry'].includes(mode)) return;
+      saveAct('/api/patch', {slot: file, selectionId: S.state.selectionId, missionCheckpoint: mode + '/' + id, storyOnly: true});
+    } else if (a === 'order-apply') {
+      const s = slotOf(file), target = main.querySelector('[data-ms-target]')?.value;
+      if (!target || !main.querySelector('[data-ms-risk]')?.checked || !s || running() || S.saving ||
+          (dirty(s) && editCount(draftOf(file), file))) return;
+      b.disabled = true;
+      saveAct('/api/patch', {slot: file, selectionId: S.state.selectionId, missionOrder: target, experimental: true});
+    } else if (a === 'checkpoint-apply') {
+      const cp = msCheckpoint, s = slotOf(S.slot);
+      if (!cp?.token || !cp.confirm || !s || cp.file !== s.file || cp.selection !== S.state?.selectionId ||
+          (dirty(s) && editCount(draftOf(s.file), s.file)) || running() || S.saving) return;
+      cp.confirm = false;
+      msRefresh();
+      saveAct('/api/patch', {slot: s.file, selectionId: S.state.selectionId, missionCheckpoint: cp.token, storyOnly: !cp.full, keepCash: !!cp.full && !!cp.keepCash});
     } else if (a === 'f') { MS.f = b.dataset.f; msRefresh(true); }
     else if (a === 'sort') { MS.sort = b.dataset.sort; msRefresh(true); }
     else if (a === 'more') { const id = b.dataset.id; if (MS.open.has(id)) MS.open.delete(id); else MS.open.add(id); msRefresh(true); }
@@ -30094,7 +30274,79 @@
   document.addEventListener('input', e => {
     if (e.target.matches?.('[data-ms-q]')) { MS.q = e.target.value; msRefresh(true); }
   });
-  document.addEventListener('change', e => {
+  document.addEventListener('change', async e => {
+    if (e.target.matches?.('[data-ms-graph], [data-ms-graph-risk]')) {
+      const risk = main.querySelector('[data-ms-graph-risk]');
+      if (e.target.matches('[data-ms-graph]')) risk.checked = false;
+      main.querySelector('[data-ms-act="graph"]').disabled = !main.querySelector('[data-ms-graph]').value || !risk.checked || running() || !!S.saving;
+      return;
+    }
+    if (e.target.matches?.('[data-ms-preset], [data-ms-preset-risk], [data-ms-transfer]')) {
+      if (!e.target.matches('[data-ms-preset-risk]')) main.querySelector('[data-ms-preset-risk]').checked = false;
+      main.querySelector('[data-ms-effect]').textContent = main.querySelector('[data-ms-transfer]').value === 'carry'
+        ? 'Replaces all other progress in the edited copy, including side tasks, vehicles, map and unlocks. Only money and inventory carry over. Export to a spare slot.'
+        : 'Changes world state and story progress. Side events may change and the old mission marker may stay active.';
+      main.querySelector('[data-ms-act="preset"]').disabled = !main.querySelector('[data-ms-preset]').value ||
+        !main.querySelector('[data-ms-preset-risk]').checked || running() || !!S.saving;
+      return;
+    }
+    if (e.target.matches?.('[data-ms-target], [data-ms-risk]')) {
+      main.querySelector('[data-ms-act="order-apply"]').disabled = !main.querySelector('[data-ms-target]').value ||
+        !main.querySelector('[data-ms-risk]').checked || running() || !!S.saving;
+      return;
+    }
+    if (e.target.matches?.('[data-ms-goal]')) {
+      ++msCheckpointRequest;
+      const target = e.target.value, row = msFindStart(msOf(S.slot), target)?.row;
+      msCheckpoint = target ? {file: S.slot, selection: S.state.selectionId, target,
+        token: row ? 'library/' + row.id : null, title: row?.next, confirm: false, full: false} : null;
+      msRefresh();
+      main.querySelector('[data-ms-goal]')?.focus({preventScroll: true});
+      return;
+    }
+    if (e.target.matches?.('[data-ms-library]')) {
+      ++msCheckpointRequest;
+      const row = msOf(S.slot)?.library?.find(r => r.id === e.target.value);
+      msCheckpoint = row ? {file: S.slot, selection: S.state.selectionId, token: 'library/' + row.id, title: row.next} : null;
+      msRefresh();
+      return;
+    }
+    if (e.target.matches?.('[data-ms-mode]')) {
+      if (msCheckpoint) {
+        msCheckpoint.full = e.target.value === 'full';
+        msCheckpoint.confirm = false;
+        msRefresh();
+      }
+      return;
+    }
+    if (e.target.matches?.('[data-ms-cash]')) {
+      if (msCheckpoint) msCheckpoint.keepCash = e.target.checked;
+      return;
+    }
+    if (e.target.matches?.('[data-ms-checkpoint]')) {
+      const file = e.target.files[0], s = slotOf(S.slot), selection = S.state?.selectionId;
+      e.target.value = '';
+      if (!file || !s || !selection) return;
+      const request = ++msCheckpointRequest;
+      msCheckpoint = null;
+      msRefresh();
+      try {
+        if (file.size < 16 || file.size > 32 * 1024 * 1024) throw new Error('Invalid size');
+        const blob = new Blob([await file.arrayBuffer()], {type: 'application/octet-stream'});
+        const r = await api('/api/mission-checkpoint?selectionId=' + encodeURIComponent(selection), blob);
+        if (request === msCheckpointRequest) msCheckpoint = {...r, file: s.file, selection, confirm: false};
+      } catch (err) {
+        if (request === msCheckpointRequest) msCheckpoint = {file: s.file, selection, error: 'Could not read this checkpoint. Choose a decrypted JSAV or a supported PC story save file.'};
+      }
+      if (request === msCheckpointRequest && S.slot === s.file && S.tab === 'missions') msRefresh();
+      return;
+    }
+    if (e.target.matches?.('[data-ms-checkpoint-confirm]')) {
+      if (msCheckpoint) msCheckpoint.confirm = e.target.checked;
+      const b = main.querySelector('[data-ms-act="checkpoint-apply"]'), s = slotOf(S.slot);
+      if (b && s) b.disabled = !e.target.checked || (dirty(s) && !!editCount(draftOf(s.file), s.file)) || running();
+      return;
+    }
     if (!e.target.matches?.('[data-ms-spoil]')) return;
     MS.spoil = e.target.checked;
     const s = slotOf(S.slot), d = s && msOf(s.file), h = main.querySelector('.ms-hero-b'), next = d?.missions.find(m => m.id === d.upNext);
@@ -30677,7 +30929,7 @@
     const people = PEOPLE.map(([name, where, what]) => `<li><b data-no-i18n>${esc(name)}</b>${where ? ` <span>${where}</span>` : ''}<span class="what">${what}</span></li>`).join('');
     return `${sideBack(S.state)}
       <section class="title-card"><h1>Credits</h1>
-        <p>Save Garage builds on the work of the projects and people below.</p>
+        <p><span data-no-i18n>Save Garage by <a href="https://github.com/Dimos11" target="_blank" rel="noopener">Dimos11</a> is an unofficial modified version of Save Garage. NotHGM does not develop, review or support this version.<br>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener">https://github.com/NotHGM/save-garage</a>)</span></p><p data-no-i18n>Mission switching and release integration by Dimosthenis Vasilkaridis (Dimos11). Story planner adapted from Ethan Aldrich&#39;s gta6-save-editor (MIT).</p>
         <p class="note">Come say hello in the Save Garage community: <a href="${esc(dcInvite())}" data-sg-discord target="_blank" rel="noopener noreferrer">${esc('Join our Discord')}</a></p></section>
       <div class="credits">
         <section aria-labelledby="cr-code"><h2 id="cr-code">Built on</h2>
@@ -30702,7 +30954,7 @@
           <p>The 3D views use Save Garage’s own 3D models, exported from the game’s files and hosted at savegarage.dev, not bundled with the app. The viewer uses three.js, MIT licence, and meshoptimizer by Arseny Kapoulkine, MIT licence. The Teleport map’s city models come from GTA VI Explorer (six.mics.dev) by Mic Scripts, a fan website about the game’s files.</p>
           <ul class="src-links" data-no-i18n><li>${outLink('https://six.mics.dev', 'six.mics.dev')}</li><li>${outLink('vendor/three/LICENSE', 'three.js LICENSE')}</li><li>${outLink('vendor/meshoptimizer/LICENSE.md', 'meshoptimizer LICENSE')}</li></ul></section>
         <section aria-labelledby="cr-type"><h2 id="cr-type">Fonts and icons</h2>
-          <p>Archivo and Onest, SIL Open Font License 1.1. Icons from Lucide, ISC licence, and the GitHub mark from Simple Icons, CC0. The wordmark, the app icon and the gun and ammo icons were drawn for Save Garage.</p>
+          <p>Archivo and Onest, SIL Open Font License 1.1. Icons from Lucide, ISC licence, and the GitHub mark from Simple Icons, CC0. The fork uses the Save Pilot icon. The gun and ammo icons were drawn for Save Garage.</p>
           <ul class="src-links" data-no-i18n><li>${outLink('fonts/Archivo-OFL.txt', 'Archivo-OFL.txt')}</li><li>${outLink('fonts/Onest-OFL.txt', 'Onest-OFL.txt')}</li><li>${outLink('icons-LICENSE.txt', 'icons-LICENSE.txt')}</li></ul></section>
         <section aria-labelledby="cr-map"><h2 id="cr-map">Teleport map</h2>
           <p>The Teleport tab’s map and ground heights are derived from the game’s own files: its height map, water, roads and navigation mesh. Save Garage’s own tool turns them into small height grids and lines; the game files themselves aren’t included. The 3D map is drawn with three.js (version 170), MIT licence.</p>
