@@ -33,3 +33,5 @@ A failed pair describes the tested starting point. The same destination may work
 - Changing story progress does not clear map fog. Explore the map to reveal unexplored areas.
 - The load-menu name can stay on an earlier milestone even when the mission and percentage change. For example, Pipework → Hey Arnold! worked while the menu still said Pipework. Check the available mission in-game.
 - Money, inventory and vehicles appeared intact in the reported tests. Keep a full backup. Prologue recovery can still replace world progress, including vehicles.
+
+- A mission can appear completed while its heist unlocks are missing. Check the heist board before continuing. This build does not reconstruct missing objectives from a completion record.

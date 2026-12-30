@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 [assembly:System.Reflection.AssemblyTitle("Save-Pilot-Implemented")]
 [assembly:System.Reflection.AssemblyProduct("Save-Pilot-Implemented")]
 [assembly:System.Reflection.AssemblyCompany("Dimos11")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.2")]
+[assembly:System.Reflection.AssemblyVersion("1.0.0.4")]
 class Launcher {
  const string Name="save-pilot-implemented";
  static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
